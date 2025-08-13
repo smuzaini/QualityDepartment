@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VSSA - Video Stream Surveillance Analytics</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <link href="styles.css" rel="stylesheet">
+    <!-- Add HLS.js for LLHLS support -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body class="min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="mb-8">
+            <div class="flex justify-between items-center mb-6">
+                <h1 class="text-2xl md:text-3xl font-bold text-white">VSSA <span class="text-green-500">·</span> Video Stream Surveillance Analytics</h1>
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center">
+                        <div class="pulse-dot" id="stream-status"></div>
+                        <span class="text-sm font-medium text-green-500" id="stream-status-text">LIVE</span>
+                    </div>
+                    <div class="flex items-center">
+                        <div class="pulse-dot" id="api-status"></div>
+                        <span class="text-sm font-medium text-yellow-500" id="api-status-text">API</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex text-sm space-x-4 text-gray-400">
+                <a href="index.html" class="text-green-500">Dashboard</a>
+                <a href="stream-test.html" target="_blank">Stream Test</a>
+            </div>
+        </header>
+        
+        <main>
+            <!-- Video Stream Container -->
+            <div class="video-container mb-8 w-full aspect-video">
+                <div class="video-overlay">
+                    <div class="pulse-dot"></div>
+                    <span class="text-xs font-medium">AI Processed Stream</span>
+                </div>
+                <!-- Video element will be created by JavaScript for LLHLS -->
+            </div>
+            
+            <!-- Dashboard Area -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <!-- Object Count Card -->
+                <div class="dashboard-card p-6">
+                    <h3 class="text-gray-400 text-sm font-medium mb-2">Objects Detected</h3>
+                    <div class="flex items-end">
+                        <span class="text-4xl font-bold" id="object-count">0</span>
+                        <span class="ml-2 text-sm text-green-500" id="object-diff">+0</span>
+                    </div>
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>People</span>
+                            <span id="people-count">0</span>
+                        </div>
+                        <div class="w-full bg-gray-700 rounded-full h-1.5">
+                            <div class="bg-blue-500 h-1.5 rounded-full" style="width: 0%" id="people-bar"></div>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>Vehicles</span>
+                            <span id="vehicle-count">0</span>
+                        </div>
+                        <div class="w-full bg-gray-700 rounded-full h-1.5">
+                            <div class="bg-purple-500 h-1.5 rounded-full" style="width: 0%" id="vehicle-bar"></div>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <div class="flex justify-between text-xs text-gray-400 mb-1">
+                            <span>Other</span>
+                            <span id="other-count">0</span>
+                        </div>
+                        <div class="w-full bg-gray-700 rounded-full h-1.5">
+                            <div class="bg-yellow-500 h-1.5 rounded-full" style="width: 0%" id="other-bar"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Performance Card -->
+                <div class="dashboard-card p-6">
+                    <h3 class="text-gray-400 text-sm font-medium mb-2">Performance</h3>
+                    <div class="flex justify-between mb-4">
+                        <div>
+                            <div class="text-4xl font-bold" id="fps-value">0</div>
+                            <div class="text-xs text-gray-400">FPS</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-4xl font-bold" id="latency-value">0<span class="text-lg">ms</span></div>
+                            <div class="text-xs text-gray-400">Latency</div>
+                        </div>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-1.5 mt-4">
+                        <div class="bg-green-500 h-1.5 rounded-full animate-pulse" style="width: 0%" id="performance-bar"></div>
+                    </div>
+                </div>
+                
+                <!-- Model Details -->
+                <div class="dashboard-card p-6">
+                    <h3 class="text-gray-400 text-sm font-medium mb-2">AI Model</h3>
+                    <div class="text-2xl font-bold mb-1">YOLOv5s</div>
+                    <div class="text-sm text-gray-400 mb-4">Object Detection</div>
+                    
+                    <div class="space-y-2">
+                        <div class="flex justify-between">
+                            <span class="text-xs text-gray-400">Confidence Threshold</span>
+                            <span class="text-xs font-medium">0.5</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-xs text-gray-400">Classes</span>
+                            <span class="text-xs font-medium">80</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-xs text-gray-400">Resolution</span>
+                            <span class="text-xs font-medium">384×288</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-xs text-gray-400">Average Confidence</span>
+                            <span class="text-xs font-medium" id="avg-confidence">--%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Stream Info -->
+                <div class="dashboard-card p-6">
+                    <h3 class="text-gray-400 text-sm font-medium mb-2">Stream Information</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="text-xs text-gray-400 mb-1">Stream Engine</div>
+                            <div class="text-lg font-medium">OvenMediaEngine</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-400 mb-1">Stream Path</div>
+                            <div class="text-lg font-medium">/app/output</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-400 mb-1">Protocol</div>
+                            <div class="text-lg font-medium">LLHLS</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-400 mb-1">Status</div>
+                            <div class="flex items-center">
+                                <div class="pulse-dot"></div>
+                                <span class="text-green-500 font-medium" id="connection-status">Online</span>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-400 mb-1">Last Updated</div>
+                            <div class="text-sm font-medium" id="last-updated">--:--:--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Detection Event Log -->
+            <div class="dashboard-card p-6 mb-8">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-medium">Recent Detection Events</h3>
+                    <span class="text-xs bg-gray-700 text-gray-300 py-1 px-2 rounded-full">Live Updates</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full">
+                        <thead>
+                            <tr class="text-xs text-gray-400 text-left">
+                                <th class="pb-3 font-medium">Time</th>
+                                <th class="pb-3 font-medium">Object</th>
+                                <th class="pb-3 font-medium">Confidence</th>
+                                <th class="pb-3 font-medium">Location</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm" id="detection-log">
+                            <!-- Event logs will be inserted here -->
+                            <tr class="border-t border-gray-700">
+                                <td colspan="4" class="py-8 text-center text-gray-500">
+                                    Waiting for detection events...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+        
+        <footer class="text-center text-gray-500 text-xs py-4">
+            <p>© 2025 VSSA - Video Stream Surveillance Analytics | Powered by OvenMediaEngine</p>
+        </footer>
+    </div>
+
+    <!-- Use the updated JavaScript -->
+    <script src="app-updated.js"></script>
+</body>
+</html>

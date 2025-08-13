@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Pod # Type of the object we are creating which is a pod smallest unit to run a container or more
+metadata: # info about the pod
+  name: stream-simulation # unique name for this pod
+  labels:
+    app: stream-simulation # a key app value stream : pair to make the service or other pods to select this pod
+spec: # Main section where you define what runs inside this Pod.
+  containers: # A Pod can have one or more containers.
+    # ------------------------------
+    # Container 1: MediaMTX (RTSP server)
+    # ------------------------------
+    - name: mediamtx # Name for this container
+      image: bluenviron/mediamtx:latest # Docker image to use from Docker Hub.
+      ports:
+        - containerPort: 8554 # RTSP port A standard one, The port that MediaMTX listens on inside the Pod.
+      volumeMounts:
+        - name: mediamtx-config
+          mountPath: /mediamtx.yml
+          subPath: mediamtx.yml
+    # ------------------------------
+    # Container 2: Camera (FFmpeg pushing stream)
+    # ------------------------------
+    - name: camera
+      image: jrottenberg/ffmpeg:4.4-ubuntu
+      command: ["ffmpeg"]
+      args: ["-re", "-stream_loop", "-1", "-i", "/videos/walk1.mp4",
+             "-c:v", "copy", "-an",
+             "-f", "rtsp", "rtsp://127.0.0.1:8554/camera"]
+      volumeMounts:
+        - name: video-files
+          mountPath: /videos
+  # ------------------------------
+  # Shared volume for video files
+  # ------------------------------
+  volumes:
+    - name: video-files
+      hostPath:
+        path: /tmp/shared-resources
+        type: Directory
+    - name: mediamtx-config
+      hostPath:
+        path: /tmp/mediamtx.yml
+        type: File

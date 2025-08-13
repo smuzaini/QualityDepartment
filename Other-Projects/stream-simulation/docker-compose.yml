@@ -1,0 +1,119 @@
+version: "3.8"
+
+services:
+  ovenmedia:
+    image: airensoft/ovenmediaengine:latest
+    container_name: ovenmedia
+    restart: unless-stopped
+    environment:
+      # Change this from 127.0.0.1 to 0.0.0.0 for proper WebRTC
+      - OME_HOST_IP=0.0.0.0
+    ports:
+      - "1935:1935"              # RTMP (standard port)
+      - "8888:3333"              # WebRTC + LLHLS (map host 8888 to container 3333)
+      - "3333:3333"              # Direct WebRTC access
+      - "3334:3334"              # WebRTC TLS
+      - "3478:3478"              # WebRTC TCP Relay
+      - "9000:9000"              # OVT Origin port
+      - "9999:9999/udp"          # SRT port 
+      - "10000-10009:10000-10009/udp"  # WebRTC ICE candidates
+      - "8081:8081"                    #/v1/stats (required by exporter)
+    volumes:
+      - ./ovenmedia/conf:/opt/ovenmediaengine/bin/origin_conf
+      - ./ovenmedia/logs:/var/log/ovenmediaengine
+      - ./shared-resources:/shared:ro
+    networks:
+      - stream-network
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: mediamtx
+    restart: unless-stopped
+    ports:
+      - "8554:8554"   # RTSP
+    volumes:
+      - ${PWD}/media-mtx/mediamtx.yml:/mediamtx.yml:ro
+      - ${PWD}/camera/shared-resources:/videos:ro
+    networks:
+      - stream-network
+
+# Replace the camera service with this
+  camera:
+    image: jrottenberg/ffmpeg
+    container_name: camera
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    volumes:
+      - ./camera/shared-resources:/videos:ro  # This is the correct path
+    networks:
+      - stream-network
+    command: >
+      -re -stream_loop -1 -i /videos/walk1.mp4
+      -c:v libx264 -preset ultrafast -tune zerolatency
+      -f rtsp rtsp://mediamtx:8554/stream0
+  
+  web-server:
+    image: nginx:alpine
+    container_name: stream-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./web-test:/usr/share/nginx/html:ro
+    networks:
+      - stream-network
+
+  ovenmedia-exporter:
+    image: ovenmedia-exporter:latest   # Your locally built image
+    container_name: ovenmedia-exporter
+    restart: unless-stopped
+    ports:
+      - "9856:8000"                    # Map host port 9856 to container port 8000 / I have defined 8000 on image
+    environment:
+      - API_BASE_URL=http://ovenmedia:8081
+      - API_TOKEN=test-token       # Set your API token or leave blank if none
+      - DEBUG=false
+      - VHOST=default
+      - APP=app
+    depends_on:
+      - ovenmedia
+    networks:
+      - stream-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    networks:
+      - stream-network
+    depends_on:
+      - prometheus
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=  # Empty disables password (not recommended for prod)
+    volumes:
+      - grafana-storage:/var/lib/grafana
+    
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - stream-network
+    depends_on:
+      - ovenmedia
+      - mediamtx
+
+networks:
+  stream-network:
+    driver: bridge
+
+volumes:
+  grafana-storage:
